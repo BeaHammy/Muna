@@ -517,9 +517,6 @@ fun MainChecklistScreen(
                     res
                 }
             },
-            onShareList = { code ->
-                repository.generateInviteCode(code)
-            },
             onDismiss = { showManageListsDialog = false }
         )
     }

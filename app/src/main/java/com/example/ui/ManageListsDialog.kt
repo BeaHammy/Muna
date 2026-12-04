@@ -37,7 +37,6 @@ fun ManageListsDialog(
     onCreateList: suspend (String) -> Result<String>,
     onJoinList: suspend (String, String) -> Result<String>,
     onLeaveList: suspend (String) -> Result<Unit>,
-    onShareList: suspend (String) -> Result<String>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -47,8 +46,6 @@ fun ManageListsDialog(
 
     var renameTarget by remember { mutableStateOf<UserListMembership?>(null) }
     var leaveTarget by remember { mutableStateOf<UserListMembership?>(null) }
-    var shareTarget by remember { mutableStateOf<UserListMembership?>(null) }
-    var shareInviteCode by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
 
@@ -232,43 +229,6 @@ fun ManageListsDialog(
                                         )
                                     }
 
-                                    if (membership.isOwner) {
-                                        OutlinedButton(
-                                         onClick = {
-                                             scope.launch {
-                                                 isBusy = true
-                                                 errorMessage = null
-                                                 val res = onShareList(membership.code)
-                                                 isBusy = false
-                                                 if (res.isSuccess) {
-                                                     shareInviteCode = res.getOrNull()
-                                                     shareTarget = membership
-                                                 } else {
-                                                     errorMessage = res.exceptionOrNull()?.localizedMessage
-                                                         ?: "Nie udało się wygenerować kodu zaproszenia."
-                                                 }
-                                             }
-                                         },
-                                         enabled = !isBusy,
-                                         shape = RoundedCornerShape(10.dp),
-                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                     ) {
-                                         Icon(
-                                             imageVector = Icons.Default.GroupAdd,
-                                             contentDescription = null,
-                                             tint = PrimaryBlue,
-                                             modifier = Modifier.size(18.dp)
-                                         )
-                                         Spacer(modifier = Modifier.width(4.dp))
-                                         Text(
-                                             text = AppStrings.get(context, "share"),
-                                             fontSize = 14.sp,
-                                             fontWeight = FontWeight.Bold,
-                                             color = PrimaryBlue
-                                         )
-                                     }
-
                                     if (displayedMemberships.size > 1) {
                                         OutlinedButton(
                                             onClick = { leaveTarget = membership },
@@ -416,8 +376,6 @@ fun ManageListsDialog(
 
     if (showCreateDialog) {
         CreateNamedListSubDialog(
-            isBusy = isBusy,
-            errorMessage = errorMessage,
             onDismiss = { showCreateDialog = false },
             onConfirm = { customName ->
                 scope.launch {
@@ -425,26 +383,14 @@ fun ManageListsDialog(
                     errorMessage = null
                     val res = onCreateList(customName)
                     isBusy = false
+                    showCreateDialog = false
                     if (res.isSuccess) {
-                        showCreateDialog = false
                         onDismiss()
                     } else {
                         errorMessage = res.exceptionOrNull()?.localizedMessage
                             ?: "Nie udało się utworzyć nowej listy."
                     }
                 }
-            }
-        )
-    }
-
-    if (shareTarget != null && shareInviteCode != null) {
-        ShareListSubDialog(
-            listCode = shareTarget!!.code,
-            listName = shareTarget!!.customName.ifBlank { "Lista ${shareTarget!!.code}" },
-            inviteCode = shareInviteCode!!,
-            onDismiss = {
-                shareTarget = null
-                shareInviteCode = null
             }
         )
     }
@@ -470,7 +416,6 @@ fun ManageListsDialog(
             }
         )
     }
-}
 }
 
 @Composable
@@ -558,8 +503,6 @@ private fun RenameListSubDialog(
 
 @Composable
 private fun CreateNamedListSubDialog(
-    isBusy: Boolean,
-    errorMessage: String?,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
@@ -578,7 +521,7 @@ private fun CreateNamedListSubDialog(
         unfocusedContainerColor = CardSurface
     )
 
-    Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+    Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurface, contentColor = InkPrimary),
@@ -588,7 +531,7 @@ private fun CreateNamedListSubDialog(
                 modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(AppStrings.get(context, "new_list"), style = MaterialTheme.typography.titleLarge, color = OnPrimaryContainer)
+                Text(AppStrings.get(context, "new_shared_list"), style = MaterialTheme.typography.titleLarge, color = OnPrimaryContainer)
                 Text(
                     text = AppStrings.get(context, "create_list_desc"),
                     fontSize = 15.sp,
@@ -602,18 +545,8 @@ private fun CreateNamedListSubDialog(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
                     colors = textFieldColors,
                     singleLine = true,
-                    enabled = !isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        color = DangerRed,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -621,7 +554,6 @@ private fun CreateNamedListSubDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        enabled = !isBusy,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(AppStrings.get(context, "cancel"), fontSize = 17.sp, color = InkSecondary)
@@ -629,118 +561,10 @@ private fun CreateNamedListSubDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onConfirm(nameInput.trim()) },
-                        enabled = !isBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnPrimaryWhite),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = OnPrimaryWhite,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(AppStrings.get(context, "create"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShareListSubDialog(
-    listCode: String,
-    listName: String,
-    inviteCode: String,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CardSurface, contentColor = InkPrimary),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(AppStrings.get(context, "share_list"), style = MaterialTheme.typography.titleLarge, color = OnPrimaryContainer)
-                Text(
-                    text = "$listName (${AppStrings.get(context, "code")}$listCode)",
-                    fontSize = 15.sp,
-                    color = InkSecondary
-                )
-                Text(
-                    text = AppStrings.get(context, "share_list_desc"),
-                    fontSize = 14.sp,
-                    color = InkSecondary
-                )
-
-                Surface(
-                    color = PrimaryBlue.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = AppStrings.get(context, "invite_code_title"),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryBlue
-                        )
-                        Text(
-                            text = inviteCode,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
-                            letterSpacing = 2.sp
-                        )
-                    }
-                }
-
-                if (copied) {
-                    Text(
-                        text = AppStrings.get(context, "code_copied"),
-                        color = SuccessGreen,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(inviteCode))
-                            copied = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, contentColor = OnPrimaryWhite),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(AppStrings.get(context, "copy_code"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(AppStrings.get(context, "cancel"), fontSize = 16.sp, color = InkSecondary)
+                        Text(AppStrings.get(context, "create"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

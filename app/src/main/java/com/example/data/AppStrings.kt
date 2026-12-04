@@ -120,13 +120,7 @@ object AppStrings {
         "date_label" to "Data: ",
         "error_empty_task" to "Wpisz treść zadania przed dodaniem.",
         "active_list_code" to "Kod aktywnej listy",
-        "sample_tts_text" to "Cześć, to jest przykładowe zadanie odczytane z wybraną prędkością.",
-        "share" to "Udostępnij",
-        "share_list" to "Udostępnij listę",
-        "share_list_desc" to "Wygenerowany kod zaproszenia traci ważność po 15 minutach i pozwala innej osobie na dołączenie.",
-        "invite_code_title" to "KOD ZAPROSZENIA (Ważny 15 min)",
-        "copy_code" to "Kopiuj kod",
-        "code_copied" to "Skopiowano kod do schowka!"
+        "sample_tts_text" to "Cześć, to jest przykładowe zadanie odczytane z wybraną prędkością."
     )
 
     private val en = mapOf(
@@ -241,12 +235,6 @@ object AppStrings {
         "date_label" to "Date: ",
         "error_empty_task" to "Please enter task content before adding.",
         "active_list_code" to "Active list code",
-        "sample_tts_text" to "Hello, this is a sample task read with the selected speed.",
-        "share" to "Share",
-        "share_list" to "Share List",
-        "share_list_desc" to "The generated invite code expires after 15 minutes and allows another person to join.",
-        "invite_code_title" to "INVITE CODE (Valid 15 min)",
-        "copy_code" to "Copy Code",
-        "code_copied" to "Code copied to clipboard!"
+        "sample_tts_text" to "Hello, this is a sample task read with the selected speed."
     )
 }

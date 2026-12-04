@@ -21,40 +21,8 @@ data class UserProfile(
 data class UserListMembership(
     val code: String = "",
     val customName: String = "",
-    val isOwner: Boolean = false,
     @ServerTimestamp val joinedAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class ListDocument(
-    val code: String = "",
-    val name: String = "",
-    val ownerId: String = "",
-    val members: List<String> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class InviteDocument(
-    val id: String = "",
-    val listId: String = "",
-    val code: String = "",
-    val createdBy: String = "",
-    @ServerTimestamp val expiresAt: Timestamp? = null,
-    val used: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class ListMemberInfo(
-    val uid: String = "",
-    val name: String = "",
-    val role: String = "opiekun"
 )
 
 @Keep
