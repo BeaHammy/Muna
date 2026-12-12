@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
@@ -41,6 +42,7 @@ import com.example.data.AppSettings
 import com.example.data.AppStrings
 import com.example.data.ChecklistItem
 import com.example.data.ChecklistRepository
+import com.example.data.GroupRepository
 import com.example.data.UserProfile
 import com.example.service.AlertDispatcher
 import com.example.ui.theme.*
@@ -68,6 +70,7 @@ fun MainChecklistScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showManageListsDialog by remember { mutableStateOf(false) }
+    var showContactsDialog by remember { mutableStateOf(false) }
     var itemForCallDialog by remember { mutableStateOf<ChecklistItem?>(null) }
     var itemToDelete by remember { mutableStateOf<ChecklistItem?>(null) }
     var inAppReminder by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -223,6 +226,17 @@ fun MainChecklistScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showContactsDialog = true },
+                        modifier = Modifier.testTag("contacts_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.People,
+                            contentDescription = AppStrings.get(context, "contacts"),
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                     TextButton(
                         onClick = { showSettingsDialog = true },
                         modifier = Modifier
@@ -456,6 +470,14 @@ fun MainChecklistScreen(
                     showAddDialog = false
                 }
             }
+        )
+    }
+
+    if (showContactsDialog) {
+        val groupRepository = remember { GroupRepository(context) }
+        ContactsDialog(
+            repository = groupRepository,
+            onDismiss = { showContactsDialog = false }
         )
     }
 

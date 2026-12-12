@@ -110,6 +110,25 @@ service cloud.firestore {
       }
     }
 
+    // Groups (contacts) and invites are written only by Cloud Functions (Admin SDK).
+    // groups/{ownerUid}/members/{contactUid} is kept symmetric by the functions.
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && request.auth.uid == groupId;
+      allow list: if false;
+      allow write: if false;
+
+      match /members/{contactUid} {
+        allow get, list: if isSignedIn() && request.auth.uid == groupId;
+        allow write: if false;
+      }
+    }
+
+    // Doc id = SHA-256 of the token. The raw token is never stored.
+    match /invites/{inviteId} {
+      allow get, list: if isSignedIn() && resource.data.createdBy == request.auth.uid;
+      allow write: if false;
+    }
+
     match /lists/{listCode} {
       allow get: if isSignedIn() && isValidListCode(listCode);
       allow list: if false;
