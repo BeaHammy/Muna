@@ -535,16 +535,6 @@ fun MainChecklistScreen(
                 }
                 res
             },
-            onJoinList = { code, customName ->
-                val res = repository.joinNamedListAndSwitch(code, customName)
-                res.onSuccess { joinedCode ->
-                    onActiveListChanged(joinedCode)
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Dołączono do listy $joinedCode")
-                    }
-                }
-                res
-            },
             onLeaveList = { code ->
                 val nextCode = memberships.firstOrNull { it.code != code }?.code
                 if (nextCode == null) {

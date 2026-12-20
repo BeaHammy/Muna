@@ -4,13 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +32,6 @@ fun ManageListsDialog(
     onSelectList: suspend (String) -> Result<Unit>,
     onRenameList: suspend (String, String) -> Result<Unit>,
     onCreateList: suspend (String) -> Result<String>,
-    onJoinList: suspend (String, String) -> Result<String>,
     onLeaveList: suspend (String) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
@@ -47,7 +43,6 @@ fun ManageListsDialog(
     var renameTarget by remember { mutableStateOf<UserListMembership?>(null) }
     var leaveTarget by remember { mutableStateOf<UserListMembership?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
-    var showJoinDialog by remember { mutableStateOf(false) }
 
     val displayedMemberships = remember(memberships, activeListCode) {
         if (memberships.any { it.code == activeListCode }) {
@@ -271,24 +266,6 @@ fun ManageListsDialog(
                     Text(AppStrings.get(context, "new_list"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Button(
-                    onClick = { showJoinDialog = true },
-                    enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryBlue,
-                        contentColor = OnPrimaryWhite
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("join_additional_list_button")
-                ) {
-                    Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(AppStrings.get(context, "join_with_code"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-
                 TextButton(
                     onClick = onDismiss,
                     enabled = !isBusy,
@@ -376,6 +353,7 @@ fun ManageListsDialog(
 
     if (showCreateDialog) {
         CreateNamedListSubDialog(
+            isBusy = isBusy,
             onDismiss = { showCreateDialog = false },
             onConfirm = { customName ->
                 scope.launch {
@@ -389,28 +367,6 @@ fun ManageListsDialog(
                     } else {
                         errorMessage = res.exceptionOrNull()?.localizedMessage
                             ?: "Nie udało się utworzyć nowej listy."
-                    }
-                }
-            }
-        )
-    }
-
-    if (showJoinDialog) {
-        JoinNamedListSubDialog(
-            onDismiss = { showJoinDialog = false },
-            onConfirm = { code, customName ->
-                scope.launch {
-                    isBusy = true
-                    errorMessage = null
-                    val res = onJoinList(code, customName)
-                    isBusy = false
-                    if (res.isSuccess) {
-                        showJoinDialog = false
-                        onDismiss()
-                    } else {
-                        showJoinDialog = false
-                        errorMessage = res.exceptionOrNull()?.localizedMessage
-                            ?: "Nie udało się dołączyć do listy."
                     }
                 }
             }
@@ -503,11 +459,15 @@ private fun RenameListSubDialog(
 
 @Composable
 private fun CreateNamedListSubDialog(
+    isBusy: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
     val context = LocalContext.current
     var nameInput by remember { mutableStateOf("") }
+    // Tracks a local submission beyond the parent's `isBusy` so a second tap
+    // can't fire before the parent's async onConfirm flips isBusy to true.
+    var hasSubmitted by remember { mutableStateOf(false) }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = InkPrimary,
@@ -545,6 +505,7 @@ private fun CreateNamedListSubDialog(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
                     colors = textFieldColors,
                     singleLine = true,
+                    enabled = !isBusy && !hasSubmitted,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -554,92 +515,7 @@ private fun CreateNamedListSubDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(AppStrings.get(context, "cancel"), fontSize = 17.sp, color = InkSecondary)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onConfirm(nameInput.trim()) },
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnPrimaryWhite),
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(AppStrings.get(context, "create"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun JoinNamedListSubDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit
-) {
-    val context = LocalContext.current
-    var codeInput by remember { mutableStateOf("") }
-    var customNameInput by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = InkPrimary,
-        unfocusedTextColor = InkPrimary,
-        focusedLabelColor = PrimaryBlue,
-        unfocusedLabelColor = InkSecondary,
-        focusedBorderColor = PrimaryBlue,
-        unfocusedBorderColor = BorderNeutral,
-        cursorColor = PrimaryBlue,
-        focusedContainerColor = CardSurface,
-        unfocusedContainerColor = CardSurface
-    )
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CardSurface, contentColor = InkPrimary),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(AppStrings.get(context, "join_list"), style = MaterialTheme.typography.titleLarge, color = OnPrimaryContainer)
-
-                OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = {
-                        codeInput = it.filter { ch -> ch.isDigit() }.take(6)
-                        validationError = null
-                    },
-                    label = { Text(AppStrings.get(context, "6_digit_code"), fontSize = 16.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
-                    colors = textFieldColors,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = customNameInput,
-                    onValueChange = { customNameInput = it },
-                    label = { Text(AppStrings.get(context, "optional_name"), fontSize = 16.sp) },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
-                    colors = textFieldColors,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (validationError != null) {
-                    Text(validationError!!, color = DangerRed, fontSize = 14.sp)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
+                        enabled = !isBusy && !hasSubmitted,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(AppStrings.get(context, "cancel"), fontSize = 17.sp, color = InkSecondary)
@@ -647,17 +523,16 @@ private fun JoinNamedListSubDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            val cleanCode = codeInput.trim()
-                            if (!cleanCode.matches(Regex("^[0-9]{6}$"))) {
-                                validationError = AppStrings.get(context, "error_6_digits")
-                            } else {
-                                onConfirm(cleanCode, customNameInput.trim())
+                            if (!hasSubmitted) {
+                                hasSubmitted = true
+                                onConfirm(nameInput.trim())
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, contentColor = OnPrimaryWhite),
+                        enabled = !isBusy && !hasSubmitted,
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnPrimaryWhite),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(AppStrings.get(context, "join"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(AppStrings.get(context, "create"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

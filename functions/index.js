@@ -53,6 +53,8 @@ const memberRef = (groupUid, contactUid) =>
 // transaction. Used both when the inviter approves a pending request and
 // when an email invite is auto-accepted (the inviter already targeted a
 // specific recipient by sending the email, so no separate approval needed).
+// List access is tied to the group: becoming contacts also grants each side
+// access to the other's existing (non-deleted) shared lists.
 async function finalizeContact(tx, inviterUid, requesterUid) {
   const contacts = await tx.get(
     db.collection("groups").doc(inviterUid).collection("members").limit(MAX_CONTACTS)
@@ -60,6 +62,30 @@ async function finalizeContact(tx, inviterUid, requesterUid) {
   if (contacts.size >= MAX_CONTACTS) {
     throw new HttpsError("resource-exhausted", "Osiągnięto limit kontaktów.");
   }
+
+  const [inviterLists, requesterLists] = await Promise.all([
+    tx.get(db.collection("lists").where("ownerUid", "==", inviterUid)),
+    tx.get(db.collection("lists").where("ownerUid", "==", requesterUid)),
+  ]);
+  // Check which memberships already exist first (all reads must happen before
+  // writes in a transaction) so an existing custom list name isn't clobbered.
+  const shareGrants = await Promise.all([
+    ...inviterLists.docs.map(async (listDoc) => ({
+      targetUid: requesterUid,
+      listDoc,
+      alreadyMember: (
+        await tx.get(db.collection("users").doc(requesterUid).collection("memberships").doc(listDoc.id))
+      ).exists,
+    })),
+    ...requesterLists.docs.map(async (listDoc) => ({
+      targetUid: inviterUid,
+      listDoc,
+      alreadyMember: (
+        await tx.get(db.collection("users").doc(inviterUid).collection("memberships").doc(listDoc.id))
+      ).exists,
+    })),
+  ]);
+
   const inviterName = await displayName(tx, inviterUid);
   const requesterName = await displayName(tx, requesterUid);
   const joinedAt = FieldValue.serverTimestamp();
@@ -68,6 +94,19 @@ async function finalizeContact(tx, inviterUid, requesterUid) {
   tx.set(db.collection("groups").doc(requesterUid), { ownerUid: requesterUid }, { merge: true });
   tx.set(memberRef(inviterUid, requesterUid), { displayName: requesterName, addedAt: joinedAt });
   tx.set(memberRef(requesterUid, inviterUid), { displayName: inviterName, addedAt: joinedAt });
+
+  for (const grant of shareGrants) {
+    if (grant.alreadyMember) continue;
+    tx.set(
+      db.collection("users").doc(grant.targetUid).collection("memberships").doc(grant.listDoc.id),
+      {
+        code: grant.listDoc.id,
+        customName: grant.listDoc.get("name"),
+        joinedAt,
+        updatedAt: joinedAt,
+      }
+    );
+  }
   return { inviterName, requesterName };
 }
 
@@ -216,6 +255,63 @@ exports.createSmsCode = onCall(opts, async (request) => {
   });
 
   return { code, expiresAtMillis: expiresAt.toMillis() };
+});
+
+const MAX_OWNED_LISTS = 30;
+
+// Creates a new shared list and automatically grants access to it to every
+// current contact of the owner (list access is tied to the owner's group) —
+// there is no manual "join with code" step anymore.
+exports.createSharedList = onCall(opts, async (request) => {
+  const uid = requireUser(request);
+  const name = String(request.data?.name ?? "").trim().slice(0, 100);
+
+  const owned = await db.collection("lists").where("ownerUid", "==", uid).limit(MAX_OWNED_LISTS + 1).get();
+  if (owned.size >= MAX_OWNED_LISTS) {
+    throw new HttpsError("resource-exhausted", "Osiągnięto limit list.");
+  }
+
+  let code = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = crypto.randomInt(100_000, 1_000_000).toString();
+    const existing = await db.collection("lists").doc(candidate).get();
+    if (!existing.exists) {
+      code = candidate;
+      break;
+    }
+  }
+  if (!code) {
+    throw new HttpsError("internal", "Nie udało się wygenerować kodu listy. Spróbuj ponownie.");
+  }
+  const cleanName = name || `Wspólna Lista ${code}`;
+  const now = FieldValue.serverTimestamp();
+
+  const members = await db.collection("groups").doc(uid).collection("members").get();
+
+  const batch = db.batch();
+  batch.set(db.collection("lists").doc(code), {
+    code,
+    name: cleanName,
+    ownerUid: uid,
+    createdAt: now,
+  });
+  batch.set(db.collection("users").doc(uid).collection("memberships").doc(code), {
+    code,
+    customName: cleanName,
+    joinedAt: now,
+    updatedAt: now,
+  });
+  for (const member of members.docs) {
+    batch.set(db.collection("users").doc(member.id).collection("memberships").doc(code), {
+      code,
+      customName: cleanName,
+      joinedAt: now,
+      updatedAt: now,
+    });
+  }
+  await batch.commit();
+
+  return { code };
 });
 
 exports.acceptInvite = onCall(opts, async (request) => {

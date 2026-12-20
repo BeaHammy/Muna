@@ -10,6 +10,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -17,14 +19,17 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-import kotlin.random.Random
 
-class ChecklistRepository(private val db: FirebaseFirestore) {
+class ChecklistRepository(
+    private val db: FirebaseFirestore,
+    private val functions: FirebaseFunctions
+) {
 
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        Firebase.functions(FUNCTIONS_REGION)
     )
 
     private val auth = Firebase.auth
@@ -280,38 +285,25 @@ class ChecklistRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    // Creates a new shared list via Cloud Function: list access is tied to the
+    // group, so the new list is automatically shared with every current
+    // contact of the owner — there is no separate "join with code" step.
     suspend fun createNewNamedListAndSwitch(customName: String): Result<String> {
         return try {
             requireUserId()
-            val code = String.format("%06d", Random.nextInt(100_000, 1_000_000))
-            val cleanName = customName.trim().take(80).ifBlank { "Wspólna Lista $code" }
-            createList(code, cleanName).getOrThrow()
-            saveListMembership(code, cleanName).getOrThrow()
+            val cleanName = customName.trim().take(80)
+            val result = functions.getHttpsCallable("createSharedList")
+                .call(mapOf("name" to cleanName))
+                .await()
+            val data = result.getData() as? Map<*, *> ?: emptyMap<Any, Any>()
+            val code = data["code"] as? String
+                ?: throw IllegalStateException("Serwer nie zwrócił kodu nowej listy.")
             setActiveList(code).getOrThrow()
             Result.success(code)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("ChecklistRepo", "Error creating new named list", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun joinNamedListAndSwitch(listCode: String, customName: String): Result<String> {
-        return try {
-            requireUserId()
-            val cleanCode = listCode.trim()
-            require(cleanCode.matches(Regex("^[0-9]{6}$"))) { "Kod listy musi mieć dokładnie 6 cyfr." }
-            val sharedName = getSharedListName(cleanCode)
-                ?: return Result.failure(IllegalArgumentException("Lista o kodzie $cleanCode nie istnieje."))
-            val finalName = customName.trim().take(80).ifBlank { sharedName }
-            saveListMembership(cleanCode, finalName).getOrThrow()
-            setActiveList(cleanCode).getOrThrow()
-            Result.success(cleanCode)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("ChecklistRepo", "Error joining list $listCode", e)
             Result.failure(e)
         }
     }
@@ -513,5 +505,9 @@ class ChecklistRepository(private val db: FirebaseFirestore) {
             Log.e("ChecklistRepo", "Error deleting item", e)
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val FUNCTIONS_REGION = "europe-west1"
     }
 }
