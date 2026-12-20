@@ -21,3 +21,7 @@ data class ContactRequest(
 )
 
 data class InviteToken(val token: String, val expiresAtMillis: Long)
+
+data class InviteCode(val code: String, val expiresAtMillis: Long)
+
+data class AcceptedInvite(val inviterName: String, val autoApproved: Boolean)

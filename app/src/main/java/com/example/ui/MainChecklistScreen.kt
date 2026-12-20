@@ -43,6 +43,7 @@ import com.example.data.AppStrings
 import com.example.data.ChecklistItem
 import com.example.data.ChecklistRepository
 import com.example.data.GroupRepository
+import com.example.data.PendingInvite
 import com.example.data.UserProfile
 import com.example.service.AlertDispatcher
 import com.example.ui.theme.*
@@ -62,6 +63,7 @@ fun MainChecklistScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { ChecklistRepository(context) }
+    val groupRepository = remember { GroupRepository(context) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -77,6 +79,26 @@ fun MainChecklistScreen(
 
     LaunchedEffect(userProfile.uid, userProfile.listCode) {
         repository.ensureMembership(userProfile.listCode)
+    }
+
+    // Automatically accepts a pending invite token when the app was opened via a
+    // muna://invite/<token> link (e.g. from the invite email) — no dialog, no
+    // manual confirmation, the group membership is created directly server-side.
+    val pendingInviteToken by PendingInvite.token
+    LaunchedEffect(pendingInviteToken) {
+        val token = pendingInviteToken
+        if (!token.isNullOrBlank()) {
+            PendingInvite.token.value = null
+            val result = groupRepository.acceptInvite(token)
+            val text = result.fold(
+                onSuccess = { accepted ->
+                    val prefix = if (accepted.autoApproved) "Dołączono do grupy" else "Wysłano prośbę o dołączenie do grupy"
+                    "$prefix: ${accepted.inviterName}"
+                },
+                onFailure = { error -> error.message ?: "Nie udało się dołączyć do grupy" }
+            )
+            scope.launch { snackbarHostState.showSnackbar(text) }
+        }
     }
 
     val membershipsFlow = remember(userProfile.uid) {
@@ -474,7 +496,6 @@ fun MainChecklistScreen(
     }
 
     if (showContactsDialog) {
-        val groupRepository = remember { GroupRepository(context) }
         ContactsDialog(
             repository = groupRepository,
             onDismiss = { showContactsDialog = false }

@@ -22,6 +22,7 @@ import com.example.data.AppStrings
 import com.example.data.Contact
 import com.example.data.ContactRequest
 import com.example.data.GroupRepository
+import com.example.data.InviteCode
 import com.example.data.InviteToken
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -44,6 +45,8 @@ fun ContactsDialog(
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var invite by remember { mutableStateOf<InviteToken?>(null) }
+    var smsCode by remember { mutableStateOf<InviteCode?>(null) }
+    var emailAddress by remember { mutableStateOf("") }
     var tokenInput by remember { mutableStateOf("") }
     var contactToRemove by remember { mutableStateOf<Contact?>(null) }
 
@@ -215,6 +218,64 @@ fun ContactsDialog(
 
                 HorizontalDivider(color = BorderNeutral)
 
+                SectionTitle(AppStrings.get(context, "contacts_email_section"))
+                Text(AppStrings.get(context, "contacts_email_desc"), fontSize = 15.sp, color = InkSecondary)
+                OutlinedTextField(
+                    value = emailAddress,
+                    onValueChange = { emailAddress = it.trim().take(254) },
+                    label = { Text(AppStrings.get(context, "email_label"), fontSize = 16.sp) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
+                    colors = textFieldColors,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        run({ repository.createEmailInvite(emailAddress) }) {
+                            emailAddress = ""
+                            report(AppStrings.get(context, "contacts_email_sent"), false)
+                        }
+                    },
+                    enabled = !isBusy && emailAddress.contains("@") && emailAddress.length > 4,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, contentColor = OnPrimaryWhite),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                ) { Text(AppStrings.get(context, "contacts_email_send"), fontWeight = FontWeight.Bold) }
+
+                HorizontalDivider(color = BorderNeutral)
+
+                SectionTitle(AppStrings.get(context, "contacts_sms_section"))
+                val currentSmsCode = smsCode
+                if (currentSmsCode == null) {
+                    Text(AppStrings.get(context, "contacts_sms_desc"), fontSize = 15.sp, color = InkSecondary)
+                    Button(
+                        onClick = { run({ repository.createSmsCode() }) { smsCode = it } },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, contentColor = OnPrimaryWhite),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) { Text(AppStrings.get(context, "contacts_sms_generate"), fontWeight = FontWeight.Bold) }
+                } else {
+                    val until = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentSmsCode.expiresAtMillis))
+                    Text(
+                        "${AppStrings.get(context, "contacts_valid_until")} $until",
+                        fontSize = 15.sp,
+                        color = InkSecondary
+                    )
+                    Text(
+                        currentSmsCode.code,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = { shareSmsCode(context, currentSmsCode.code) },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, contentColor = OnPrimaryWhite),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) { Text(AppStrings.get(context, "contacts_sms_share"), fontWeight = FontWeight.Bold) }
+                }
+
+                HorizontalDivider(color = BorderNeutral)
+
                 SectionTitle(AppStrings.get(context, "contacts_join"))
                 OutlinedTextField(
                     value = tokenInput,
@@ -227,12 +288,13 @@ fun ContactsDialog(
                 )
                 Button(
                     onClick = {
-                        run({ repository.acceptInvite(tokenInput) }) { inviterName ->
+                        run({ repository.acceptInvite(tokenInput) }) { accepted ->
                             tokenInput = ""
-                            report("${AppStrings.get(context, "contacts_request_sent")} $inviterName", false)
+                            val key = if (accepted.autoApproved) "contacts_joined_group" else "contacts_request_sent"
+                            report("${AppStrings.get(context, key)} ${accepted.inviterName}", false)
                         }
                     },
-                    enabled = !isBusy && tokenInput.length >= 20,
+                    enabled = !isBusy && tokenInput.length >= 6,
                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnPrimaryWhite),
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                 ) { Text(AppStrings.get(context, "contacts_send_request"), fontWeight = FontWeight.Bold) }
@@ -280,6 +342,18 @@ private fun shareToken(context: Context, token: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, token)
+    }
+    context.startActivity(Intent.createChooser(send, null))
+}
+
+// Opens the OS share sheet with the SMS code prefilled; the user picks their own
+// messaging app and sends it manually — no SEND_SMS permission is requested.
+private fun shareSmsCode(context: Context, code: String) {
+    val text = "Dołącz do mnie w aplikacji Muna! Kod zaproszenia: $code"
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra("sms_body", text)
+        putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(send, null))
 }

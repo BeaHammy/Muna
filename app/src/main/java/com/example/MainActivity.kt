@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.data.ChecklistRepository
+import com.example.data.PendingInvite
 import com.example.data.UserProfile
 import com.example.service.ChecklistSyncService
 import com.example.ui.AuthScreen
@@ -35,6 +37,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleInviteIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 AndroidColor.TRANSPARENT,
@@ -51,6 +54,22 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     AppRoot()
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInviteIntent(intent)
+    }
+
+    // Handles muna://invite/<token> links opened from the invite email.
+    private fun handleInviteIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "muna" && data.host == "invite") {
+            data.lastPathSegment?.takeIf { it.isNotBlank() }?.let { token ->
+                PendingInvite.token.value = token
             }
         }
     }

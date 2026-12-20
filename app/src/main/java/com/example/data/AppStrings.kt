@@ -143,10 +143,19 @@ object AppStrings {
         "contacts_copied" to "Skopiowano kod.",
         "contacts_share" to "Udostępnij",
         "contacts_join" to "Dołącz kodem",
-        "contacts_token_label" to "Kod zaproszenia",
+        "contacts_token_label" to "Kod lub token zaproszenia",
         "contacts_send_request" to "Wyślij prośbę",
         "contacts_request_sent" to "Prośba wysłana. Czeka na zatwierdzenie przez:",
-        "contacts_error" to "Operacja nie powiodła się."
+        "contacts_joined_group" to "Dołączono do grupy:",
+        "contacts_error" to "Operacja nie powiodła się.",
+        "contacts_email_section" to "Zaproś mailem",
+        "contacts_email_desc" to "Wyślemy e-mail z linkiem zapraszającym do Twoich kontaktów.",
+        "contacts_email_send" to "Wyślij zaproszenie mailem",
+        "contacts_email_sent" to "Zaproszenie wysłane mailem.",
+        "contacts_sms_section" to "Zaproś SMS-em",
+        "contacts_sms_desc" to "Wygeneruj 6-cyfrowy kod ważny 15 minut, a następnie wyślij go SMS-em.",
+        "contacts_sms_generate" to "Wygeneruj kod SMS",
+        "contacts_sms_share" to "Udostępnij SMS-em"
     )
 
     private val en = mapOf(
@@ -284,9 +293,18 @@ object AppStrings {
         "contacts_copied" to "Code copied.",
         "contacts_share" to "Share",
         "contacts_join" to "Join with a code",
-        "contacts_token_label" to "Invite code",
+        "contacts_token_label" to "Invite code or token",
         "contacts_send_request" to "Send request",
         "contacts_request_sent" to "Request sent. Waiting for approval by:",
-        "contacts_error" to "Operation failed."
+        "contacts_joined_group" to "Joined the group:",
+        "contacts_error" to "Operation failed.",
+        "contacts_email_section" to "Invite by email",
+        "contacts_email_desc" to "We'll email an invite link to the address you provide.",
+        "contacts_email_send" to "Send invite by email",
+        "contacts_email_sent" to "Invite sent by email.",
+        "contacts_sms_section" to "Invite by SMS",
+        "contacts_sms_desc" to "Generate a 6-digit code valid for 15 minutes, then send it via SMS.",
+        "contacts_sms_generate" to "Generate SMS code",
+        "contacts_sms_share" to "Share via SMS"
     )
 }

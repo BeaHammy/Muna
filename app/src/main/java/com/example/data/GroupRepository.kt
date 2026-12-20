@@ -38,8 +38,23 @@ class GroupRepository(
         )
     }
 
-    suspend fun acceptInvite(token: String): Result<String> =
-        call("acceptInvite", mapOf("token" to token.trim())) { it["inviterName"] as? String ?: "" }
+    suspend fun createEmailInvite(email: String): Result<Unit> =
+        call("createEmailInvite", mapOf("email" to email.trim())) { }
+
+    suspend fun createSmsCode(): Result<InviteCode> = call("createSmsCode") { data ->
+        InviteCode(
+            code = data["code"] as String,
+            expiresAtMillis = (data["expiresAtMillis"] as Number).toLong()
+        )
+    }
+
+    suspend fun acceptInvite(token: String): Result<AcceptedInvite> =
+        call("acceptInvite", mapOf("token" to token.trim())) { data ->
+            AcceptedInvite(
+                inviterName = data["inviterName"] as? String ?: "",
+                autoApproved = data["autoApproved"] as? Boolean ?: false
+            )
+        }
 
     suspend fun respondToRequest(inviteId: String, approve: Boolean): Result<Unit> =
         call("respondToRequest", mapOf("inviteId" to inviteId, "approve" to approve)) { }
